@@ -536,6 +536,7 @@ export class GestureIllusion {
 export class Decoder {
   constructor(cfg) {
     const d = cfg.decoder;
+    this.rng = Math.random; // fallback choices when the eye gives no direction
     this.smoothing = d.smoothing; this.deadzone = d.deadzone; this.settle = d.settle_s;
     this.axes = d.axes; this.cruise = d.cruise; this.brakeTerms = d.brake_terms;
     this.cruiseFloor = 0; // min fraction of cruise kept while the looming brake is on (see update())
@@ -673,7 +674,7 @@ export class Decoder {
       // pressed against it (see SimDrone.pushOff). Queued here, applied by Pilot.tick().
       if (contactReady) this.pendingPush = Number.isFinite(this.escBack) ? this.escBack : 0.9;
       if (retrigger) this.escRetrig++; else this.escapes++;
-      const r = Math.random();
+      const r = this.rng();
       const aboveCeil = this.escCeilAlt !== null && tel && tel.alt > this.escCeilAlt;
       // Resolve the weights field-by-field: a partial (or accidentally emptied) mix must fall back
       // to the default split instead of turning every escape into the same direction.
@@ -692,11 +693,11 @@ export class Decoder {
         if (eye === "turn180") {
           this.escTurn180Dir = Math.abs(this.sideEma) > 1e-6
             ? (this.sideEma >= 0 ? 1 : -1)
-            : (Math.random() < 0.5 ? -1 : 1);
+            : (this.rng() < 0.5 ? -1 : 1);
         }
       } else if (aboveCeil && r < pClimb) {
         // No visual cue + above ceiling: the escP climb fallback is downgraded to a turn.
-        this.escPick = Math.random() < 0.5 ? "left" : "right";
+        this.escPick = this.rng() < 0.5 ? "left" : "right";
       } else if (r < pClimb) this.escPick = "climb";
       else if (r < pClimb + pLeft) this.escPick = "left";
       else this.escPick = "right";
@@ -859,7 +860,12 @@ export class Pilot {
   // not set cmd.escape — it only shows up as a note and in Pilot.stallBreaks.
   stallBreaker(cmd, dt) {
     const d = this.drone;
-    if (!d.flying) return cmd;
+    // With cruise off, holding position is intentional. Cancel any pending shove too.
+    if (!d.flying || this.decoder.cruise === 0) {
+      this.stallT = 0;
+      this.unstickUntil = -1;
+      return cmd;
+    }
     const shove = () => {
       cmd.forward = this.stallBack; cmd.yaw = this.unstickDir * this.stallTurn;
       cmd.note = [cmd.note, "stall breaker"].filter(Boolean).join("; ");
