@@ -1,4 +1,5 @@
 import sys
+
 sys.path.insert(0, r'd:\OneDrive\project\飞控\果蝇神经网络模型\flydrone\src')
 
 output = []
@@ -20,7 +21,7 @@ try:
     try:
         import cv2
         output.append(f"  OK opencv-python {cv2.__version__}")
-    except:
+    except ImportError:
         output.append("  SKIP opencv-python (not strictly required, retina uses pure numpy)")
     import flydrones
     output.append(f"  OK flydrones {flydrones.__version__}")
@@ -42,12 +43,12 @@ try:
     output.append(f"  OK   Input groups: {list(brain.input_specs.keys())}")
     output.append(f"  OK   Output groups: {list(brain.output_specs.keys())}")
     output.append(f"  OK   Empty groups: {brain.empty}")
-    
+
     # Apply biases and check output rates
     for g, mv in cfg.get("brain", {}).get("bias", {}).items():
         gsize = connectome.group(g).size
         output.append(f"  OK   bias[{g}] = {mv}mV, {gsize} neurons")
-    
+
     # Run with sensory input: bright scene + up motion + some looming
     rates_dict = {
         "R16_L": 30.0, "R16_R": 30.0,
@@ -56,22 +57,22 @@ try:
     }
     # Simulate 1 second in 50ms ticks
     out_rates_over_time = []
-    for tick in range(20):
+    for _ in range(20):
         out = brain.tick(rates_dict, ms=50.0)
         out_rates_over_time.append(out)
     avg_out = {}
     for k in out_rates_over_time[-1].keys():
         avg_out[k] = np.mean([o[k] for o in out_rates_over_time[-5:]])
     output.append(f"  OK   tick() x20 -> realtime factor = {brain.realtime_factor:.2f}x")
-    output.append(f"  OK   Mean output rates (last 5 ticks, Hz):")
+    output.append("  OK   Mean output rates (last 5 ticks, Hz):")
     for k, v in sorted(avg_out.items()):
         marker = " <--" if k.startswith("DN") else ""
         output.append(f"  OK     {k}: {v:.1f} Hz{marker}")
-    
+
     assert brain.realtime_factor > 0, "Realtime factor should be positive"
     dn_active = any(avg_out[k] > 0.5 for k in ["DNg02_L", "DNg02_R"])
     assert dn_active, "Descending neurons should fire with bias + input"
-    output.append(f"  OK   Descending neuron activity confirmed")
+    output.append("  OK   Descending neuron activity confirmed")
 except Exception as e:
     output.append(f"  FAIL Brain: {type(e).__name__}: {e}")
     import traceback
@@ -100,7 +101,7 @@ try:
     from flydrones.senses.retina import Retina
     retina = Retina.from_config(cfg)
     output.append(f"  OK Retina.from_config(cfg) -> grid={retina.rows}x{retina.cols}, w={retina.w}x{retina.h}")
-    
+
     # Simulate a moving scene: first a chair approaching (looming)
     base = np.zeros((retina.h, retina.w), dtype=np.uint8)
     h, w = retina.h, retina.w
@@ -113,7 +114,7 @@ try:
         # Also shift right to create motion
         frame_t = np.roll(frame_t, t, axis=1)
         vf = retina.encode(frame_t)
-    output.append(f"  OK encode() x5 (looming + rightward motion)")
+    output.append("  OK encode() x5 (looming + rightward motion)")
     output.append(f"  OK   expansion={vf.expansion:.4f} (should be > 0 for approaching)")
     output.append(f"  OK   rotation={vf.rotation:.4f} (+ = scene right = drone yaw left)")
     output.append(f"  OK   L eye features: {list(vf.eyes['L'].grids.keys())}")
@@ -126,11 +127,10 @@ except Exception as e:
 output.append("")
 output.append("[5] Testing InputEncoder + full closed loop: camera -> brain -> decoder -> drone...")
 try:
-    from flydrones.senses.encoder import InputEncoder
+    from flydrones.drones.sim import Room, SimDrone
     from flydrones.motor.decoder import MotorDecoder
-    from flydrones.drones.sim import SimDrone, Room
-    from flydrones.motor.command import FlightCommand
-    
+    from flydrones.senses.encoder import InputEncoder
+
     # Reinitialize everything fresh
     cfg_loop = default_config()
     conn_loop = load_connectome("minifly")
@@ -138,22 +138,22 @@ try:
     enc = InputEncoder(conn_loop, cfg_loop)
     dec = MotorDecoder(cfg_loop)
     drone = SimDrone(room=Room.bedroom(), seed=123)
-    output.append(f"  OK All closed-loop components created")
-    
+    output.append("  OK All closed-loop components created")
+
     drone.takeoff()
     retina_loop = Retina.from_config(cfg_loop)
-    
+
     # Run 3 seconds of closed loop: simulate scene motion via gestures
-    output.append(f"  OK   Running 3s closed loop (60 ticks @ 20Hz)...")
+    output.append("  OK   Running 3s closed loop (60 ticks @ 20Hz)...")
     positions = []
     commands = []
     for tick in range(60):
         # Simulate camera frame from drone
         frame = drone.frame()
-        
+
         # Encode visual features
         vf = retina_loop.encode(frame)
-        
+
         # Add gesture illusions: first 2s = open palm (climb illusion)
         extra = {}
         if tick < 40:
@@ -162,28 +162,28 @@ try:
             extra = {}  # fist -> hold
         else:
             extra = {"down": 0.6}  # drop hand -> descend
-        
+
         # Encode to Poisson rates and run brain
         rates = enc.encode(vf, yaw_rate_dps=0.0, extra=extra)
         dn_rates = brain_loop.tick(rates, ms=50.0)  # 50ms = 20Hz
-        
+
         # Decode to flight command
         cmd = dec.update(dn_rates, dt=0.05)
-        
+
         # Send to drone and step physics
         drone.send(cmd)
         drone.step(dt=0.05)
-        
+
         positions.append(drone.pos.copy())
         commands.append((cmd.throttle, cmd.yaw))
-    
+
     altitudes = [p[2] for p in positions]
     output.append(f"  OK   Altitude trajectory: start={altitudes[0]:.2f}m -> max={max(altitudes):.2f}m -> end={altitudes[-1]:.2f}m")
     output.append(f"  OK   Throttles: first={commands[0][0]:.2f}, mid={commands[30][0]:.2f}, last={commands[-1][0]:.2f}")
     output.append(f"  OK   Decoder settled at tick 30: {dec.settled}")
     # Check we actually climbed then descended
     assert max(altitudes) > 0.4, "Drone should climb with 'open palm' illusion"
-    output.append(f"  OK   Closed-loop climb-hold-descend trajectory verified")
+    output.append("  OK   Closed-loop climb-hold-descend trajectory verified")
 except Exception as e:
     output.append(f"  FAIL Closed loop: {type(e).__name__}: {e}")
     import traceback
@@ -194,14 +194,14 @@ output.append("[6] Testing CLI, config loading, examples...")
 try:
     from flydrones import cli
     from flydrones.config import load_config
-    output.append(f"  OK flydrones.cli imported")
-    
+    output.append(f"  OK {cli.__name__} imported")
+
     # Load config with file override (tello config)
     cfg_tello = load_config(r"configs/tello.yaml")
-    output.append(f"  OK load_config(configs/tello.yaml)")
+    output.append("  OK load_config(configs/tello.yaml)")
     output.append(f"  OK   drone backend = {cfg_tello.get('brain',{}).get('source', 'n/a')}")
     output.append(f"  OK   safety ceiling = {cfg_tello['safety']['max_alt_m']}m")
-    
+
     # Example scripts import check
     import importlib.util
     for ex in ["01_poke_neurons.py", "02_custom_decoder.py", "03_replay_video.py"]:

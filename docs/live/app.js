@@ -5,14 +5,14 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { Pilot, ROOM } from "./engine.js?v=22";
-import { createDrone, createFly, createSwatter } from "./models.js?v=22";
-import { createRoom } from "./room.js?v=22";
+import { Pilot, ROOM } from "./engine.js?v=23";
+import { createDrone, createFly, createSwatter } from "./models.js?v=23";
+import { createRoom } from "./room.js?v=23";
 
 // Build stamp — bump alongside the ?v= query in docs/index.html whenever these modules
 // change, so a browser serving a stale cached copy is immediately obvious: the console
 // prints the build, and the AUTO CRUISE panel prints the live altitude.
-const BUILD = "v22";
+const BUILD = "v23";
 console.log(`flydrones live build ${BUILD}`);
 
 const qs = new URLSearchParams(location.search);
