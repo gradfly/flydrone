@@ -1,7 +1,6 @@
 import http.server
-import socketserver
 import os
-import sys
+import socketserver
 
 PORT = 8080
 DOCS_DIR = r'd:\OneDrive\project\飞控\果蝇神经网络模型\flydrone\docs'

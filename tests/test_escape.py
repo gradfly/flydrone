@@ -20,7 +20,7 @@ from flydrones.config import load_config
 from flydrones.motor import FlightCommand, MotorDecoder
 from flydrones.motor.escape import EscapePicker, NearCue, per_half_divergence
 from flydrones.safety import Telemetry
-from flydrones.senses.retina import EyeFeatures, FEATURES, VisualFrame
+from flydrones.senses.retina import FEATURES, EyeFeatures, VisualFrame
 
 
 def _frame(vx, vy, tex=None):
@@ -102,6 +102,7 @@ def test_direction_points_away_from_the_real_obstacle():
     sign scores 3/3 away and 0 into; the inverted sign scored 0/3 away and 3 into.
     """
     import math
+
     from flydrones.drones.sim import Room, SimDrone
     from flydrones.senses import Retina
 

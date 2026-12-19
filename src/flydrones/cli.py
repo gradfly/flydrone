@@ -261,7 +261,7 @@ def cmd_camera(args) -> int:
             print("no camera found. Is the UVC capture device plugged in? (needs OpenCV: pip install -e '.[vision]')")
             return 1
         print("cameras that opened:")
-        for dev, desc in found:
+        for _, desc in found:
             print(f"  {desc}")
         print('\nprobe one:  flydrones camera --probe <index>')
         print('then fly:   flydrones fly --drone serial --camera "<index or name>" --port COM5 ...')

@@ -86,8 +86,6 @@ def per_half_divergence(frame: VisualFrame) -> tuple[float, float, float] | None
     Returns ``None`` when the frame carries no flow at all (``Retina.encode(None)``), so
     callers can tell "no information" apart from "no looming".
     """
-    import numpy as np
-
     vx = getattr(frame, "vx", None)
     vy = getattr(frame, "vy", None)
     tex = getattr(frame, "tex", None)
