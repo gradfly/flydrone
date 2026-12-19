@@ -142,7 +142,7 @@ def main() -> int:
             print("ended in FAILSAFE")
         if rx.frames == 0:
             print("no valid frame: wrong port/baud, wrong pair, or the sender is not writing")
-        return 0 if rx.frames else 1
+    return 0 if rx.frames else 1
 
 
 if __name__ == "__main__":

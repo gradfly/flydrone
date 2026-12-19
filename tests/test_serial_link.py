@@ -4,13 +4,21 @@ The receiver side of this protocol is specified in ``tools/uart_loopback_sim.py`
 and in ``docs/HARDWARE.md``; these tests are the ground truth the two must agree on.
 """
 
+import sys
 import time
+from unittest.mock import Mock
 
 import pytest
 
 from flydrones.config import load_config
-from flydrones.drones.serial_link import (FRAME_HEADER, SerialDrone, SerialPacket, decode_frames, encode_frame,
-                                          probe_frame, scale_axis)
+from flydrones.drones.serial_link import (
+    SerialDrone,
+    SerialPacket,
+    decode_frames,
+    encode_frame,
+    probe_frame,
+    scale_axis,
+)
 from flydrones.motor import FlightCommand
 
 
@@ -256,8 +264,8 @@ def test_config_defaults_cover_the_serial_link():
 
 
 # ------------------------------------------------- sender to receiver agreement
-def _receiver():
-    """The reference receiver, as shipped in tools/uart_loopback_sim.py."""
+def _loopback():
+    """Load the reference receiver and its CLI from tools/uart_loopback_sim.py."""
     import importlib.util
     from pathlib import Path
 
@@ -265,12 +273,24 @@ def _receiver():
     spec = importlib.util.spec_from_file_location("uart_loopback_sim", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.Receiver
+    return mod
+
+
+def test_loopback_propagates_read_errors_after_a_valid_frame(monkeypatch):
+    serial = Mock()
+    port = serial.Serial.return_value
+    port.read.side_effect = [encode_frame(FlightCommand()), OSError("port disappeared")]
+    monkeypatch.setitem(sys.modules, "serial", serial)
+    monkeypatch.setattr(sys, "argv", ["uart_loopback_sim.py", "--port", "COM_TEST"])
+
+    with pytest.raises(OSError, match="port disappeared"):
+        _loopback().main()
+    port.close.assert_called_once_with()
 
 
 def test_reference_receiver_decodes_what_the_sender_writes():
     """The two halves of the protocol must agree, value for value."""
-    Receiver = _receiver()
+    Receiver = _loopback().Receiver
     cases = [
         FlightCommand(),
         FlightCommand(throttle=1.0, yaw=-1.0, forward=0.5),
@@ -283,7 +303,7 @@ def test_reference_receiver_decodes_what_the_sender_writes():
 
 
 def test_reference_receiver_survives_noise_and_partial_frames():
-    Receiver = _receiver()
+    Receiver = _loopback().Receiver
     good = encode_frame(FlightCommand(throttle=0.5, yaw=0.25, forward=-0.75))
     payload = bytes([0x00, 0xFF]) + good[:3] + good[3:] + bytes([0xAA, 0x79, 0x00])
     rx = Receiver(scale=120)
@@ -293,7 +313,7 @@ def test_reference_receiver_survives_noise_and_partial_frames():
 
 def test_reference_receiver_failsafes_to_zero():
     """The only failsafe that matters: silence must mean neutral, not last command."""
-    Receiver = _receiver()
+    Receiver = _loopback().Receiver
     rx = Receiver(scale=120, timeout_ms=300)
     rx.feed(encode_frame(FlightCommand(throttle=1.0, yaw=1.0)), now=10.0)
     assert rx.command == (120, 120, 0)
